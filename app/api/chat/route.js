@@ -1,34 +1,47 @@
 export async function POST(request) {
   try {
-    const { message } = await request.json();
-    const apiKey = process.env.XAI_API_KEY;
+    const { messages, baseURL = "https://api.x.ai/v1", model = "grok-4.7", apiKey } = await request.json();
+    const key = apiKey || process.env.XAI_API_KEY;
 
-    if (!apiKey) {
-      return Response.json({ error: "XAI_API_KEY is not set. Add it to your .env file." }, { status: 500 });
+    if (!baseURL) {
+      return Response.json({ error: "baseURL is required" }, { status: 400 });
     }
 
-    const response = await fetch("https://api.x.ai/v1/chat/completions", {
+    const url = baseURL.replace(/\/$/, "") + "/chat/completions";
+    const headers = { "Content-Type": "application/json" };
+    if (key) headers["Authorization"] = `Bearer ${key}`;
+
+    const response = await fetch(url, {
       method: "POST",
-      headers: {
-        "Authorization": `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: process.env.XAI_MODEL || "grok-4.7",
-        messages: [{ role: "user", content: message }],
-        stream: false,
-      }),
+      headers,
+      body: JSON.stringify({ model, messages, stream: true }),
     });
 
     if (!response.ok) {
       const text = await response.text();
-      return Response.json({ error: `API error ${response.status}: ${text.slice(0, 200)}` }, { status: 502 });
+      return Response.json({ error: `Provider error ${response.status}: ${text.slice(0, 200)}` }, { status: 502 });
     }
 
-    const data = await response.json();
-    const reply = data.choices?.[0]?.message?.content || "No content";
-    return Response.json({ reply });
-  } catch (error) {
+    const stream = new ReadableStream({
+      async start(controller) {
+        const reader = response.body.getReader();
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          controller.enqueue(value);
+        }
+        controller.close();
+      },
+    });
+
+    return new Response(stream, {
+      headers: {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache",
+        "Connection": "keep-alive",
+      },
+    });
+  } catch {
     return Response.json({ error: "Request failed" }, { status: 500 });
   }
 }

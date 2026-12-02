@@ -1,6 +1,6 @@
 export async function POST(request) {
   try {
-    const { messages, baseURL = "https://api.x.ai/v1", model = "grok-4.7", apiKey } = await request.json();
+    const { messages, baseURL = "https://api.x.ai/v1", model = "grok-4.7", apiKey, temperature = 0.7 } = await request.json();
     const key = apiKey || process.env.XAI_API_KEY;
 
     if (!baseURL) {
@@ -14,7 +14,7 @@ export async function POST(request) {
     const response = await fetch(url, {
       method: "POST",
       headers,
-      body: JSON.stringify({ model, messages, stream: true }),
+      body: JSON.stringify({ model, messages, stream: true, temperature }),
     });
 
     if (!response.ok) {
